@@ -717,7 +717,13 @@ test("process sheet keeps notes across keyboard tabs and saves stage history wit
     "href",
     /^\.?\/cv\/marek-nowak-cv-v1\.pdf$/,
   );
+  // Case Forge: zakładka „Projekty” jest pierwsza w widoku pracodawcy.
   await page.keyboard.press("Home");
+  await expect(page.getByRole("tab", { name: "Projekty", exact: true })).toBeFocused();
+  await expect(page.getByRole("tabpanel", { name: "Projekty", exact: true })).toContainText(
+    "Dwa największe projekty",
+  );
+  await answer.click();
   await expect(answer).toBeFocused();
   await expect(page.getByRole("tabpanel", { name: "Odpowiedź", exact: true })).toContainText(
     "Przesłana aplikacja",

@@ -1,0 +1,116 @@
+[
+  {
+    "candidateId": "candidate-marek",
+    "projects": [
+      {
+        "title": "Automatyczna kategoryzacja zgłoszeń w obsłudze klienta B2B",
+        "period": "2025, 7 miesięcy",
+        "fields": [
+          {
+            "key": "scope",
+            "kind": "concrete",
+            "text": "Zaprojektowałem 14 kategorii zgłoszeń i reguły przekazania do konsultanta. Sam napisałem prompty klasyfikujące i ustawiłem próg pewności 0,8."
+          },
+          {
+            "key": "verification",
+            "kind": "concrete",
+            "text": "Porównałem 4 tygodnie przed i po wdrożeniu na 1 200 zgłoszeniach sprawdzonych ręcznie: czas pierwszej odpowiedzi spadł o 25%, błędne przypisania z 14% do 6%."
+          },
+          {
+            "key": "notMine",
+            "kind": "concrete",
+            "text": "Integrację z systemem zgłoszeń zrobił zespół IT. Ja przygotowałem specyfikację pól i testy akceptacyjne."
+          }
+        ],
+        "portfolio": {
+          "label": "github.com/marek-nowak/ticket-triage-eval",
+          "note": "Repozytorium z zestawem testowym: 38 gwiazdek, 2 zgłoszenia od innych użytkowników."
+        }
+      },
+      {
+        "title": "Panel jakości odpowiedzi dla zespołu wsparcia",
+        "period": "2024, 4 miesiące",
+        "fields": [
+          {
+            "key": "scope",
+            "kind": "concrete",
+            "text": "Zdefiniowałem 5 kryteriów oceny odpowiedzi i zbudowałem arkusz, w którym liderzy oceniali 50 losowych odpowiedzi tygodniowo."
+          },
+          {
+            "key": "verification",
+            "kind": "vague",
+            "text": "Zespół uznał, że jakość odpowiedzi wyraźnie się poprawiła.",
+            "ask": "jak mierzyliście poprawę jakości i od jakiego poziomu zaczynaliście?"
+          },
+          {
+            "key": "notMine",
+            "kind": "concrete",
+            "text": "Wizualizację w narzędziu BI przygotował analityk danych."
+          }
+        ],
+        "portfolio": {
+          "label": "Portfolio niepubliczne",
+          "note": "Dane klienta, materiał może pokazać tylko na rozmowie."
+        }
+      }
+    ]
+  },
+  {
+    "candidateId": "candidate-anna",
+    "projects": [
+      {
+        "title": "Asystent odpowiedzi dla działu reklamacji",
+        "period": "2025, 6 miesięcy",
+        "fields": [
+          {
+            "key": "scope",
+            "kind": "concrete",
+            "text": "Przeprowadziłam 12 wywiadów z konsultantkami i przygotowałam 60 wzorcowych odpowiedzi, na których testowaliśmy asystenta."
+          },
+          {
+            "key": "verification",
+            "kind": "vague",
+            "text": "Asystent był bardzo dobrze przyjęty i znacząco usprawnił pracę zespołu.",
+            "ask": "ile odpowiedzi konsultantki wysyłały bez poprawek i jak to policzyliście?"
+          },
+          {
+            "key": "notMine",
+            "kind": "vague",
+            "text": "Część technicznych elementów realizowali inni członkowie zespołu.",
+            "ask": "które elementy zrobiłaś sama, a które przygotował zespół techniczny?"
+          }
+        ],
+        "portfolio": {
+          "label": "Studium przypadku (PDF, 4 strony)",
+          "note": "Opis procesu badań bez danych klienta."
+        }
+      },
+      {
+        "title": "Automatyzacja wstępnej selekcji zgłoszeń serwisowych",
+        "period": "2024, 3 miesiące",
+        "fields": [
+          {
+            "key": "scope",
+            "kind": "vague",
+            "text": "Odpowiadałam za wdrożenie rozwiązania AI w procesie serwisowym.",
+            "ask": "co dokładnie zaprojektowałaś lub zbudowałaś sama w tym wdrożeniu?"
+          },
+          {
+            "key": "verification",
+            "kind": "concrete",
+            "text": "Po 8 tygodniach 40% zgłoszeń trafiało od razu do właściwego zespołu, wcześniej 0% (wszystko szło przez jedną kolejkę)."
+          },
+          {
+            "key": "notMine",
+            "kind": "concrete",
+            "text": "Model klasyfikacji dostarczył zewnętrzny dostawca, ja opisałam kategorie i przypadki brzegowe."
+          }
+        ],
+        "portfolio": {
+          "label": "Portfolio niepubliczne",
+          "note": "Projekt objęty umową poufności."
+        }
+      }
+    ]
+  }
+]

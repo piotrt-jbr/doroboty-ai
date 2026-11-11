@@ -5,6 +5,8 @@ import { RecordSheet } from "@/components/record-sheet";
 import { CvAttachment } from "./cv-attachment";
 import { MatchScore } from "./match-score";
 import { stageLabels, type Application, type Stage } from "./model";
+import { ProjectCardView } from "./project-card";
+import { projectCardFor } from "./project-cards";
 
 type RecordEvent = { stage: Stage; at: string; note?: string };
 const dateFormat = new Intl.DateTimeFormat("pl-PL", {
@@ -68,6 +70,15 @@ export function ApplicationRecord({
         <RecordSheet
           label={candidate ? "Twoja wysłana aplikacja" : "Materiały kandydata"}
           sections={[
+            ...(candidate
+              ? []
+              : [
+                  {
+                    value: "projects",
+                    label: "Projekty",
+                    content: <ProjectCardView card={projectCardFor(application.candidateId)} />,
+                  },
+                ]),
             {
               value: "answer",
               label: "Odpowiedź",
