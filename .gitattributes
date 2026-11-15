@@ -1,0 +1,8 @@
+# Keep LF line endings in every checkout (Windows included) so formatting,
+# design-system hashes and the participant packet verify identically everywhere.
+* text=auto eol=lf
+
+*.png binary
+*.jpg binary
+*.pdf binary
+*.woff2 binary
