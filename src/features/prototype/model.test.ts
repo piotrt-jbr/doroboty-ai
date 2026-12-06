@@ -1,6 +1,14 @@
 import { describe, expect, it } from "vitest";
 import { initialState, transition, stateSchema, type State } from "./model";
 const time = "2026-11-03T10:00:00.000Z";
+const project = {
+  title: "Asystent odpowiedzi dla reklamacji",
+  period: "2025",
+  scope: "Przygotowałam 60 wzorcowych odpowiedzi do testów.",
+  verification: "Porównałam czas odpowiedzi przed i po wdrożeniu.",
+  notMine: "Integrację z systemem zrobił zespół IT.",
+  portfolio: "",
+};
 function as(state: State, id: string) {
   return transition(state, { type: "select_person", id });
 }
@@ -15,6 +23,7 @@ function submitted() {
       generated: "Generated copy",
       answer: "Approved application with sufficient context.",
       consent: true,
+      projects: [project],
     },
     time,
     "application-anna",
@@ -30,10 +39,37 @@ describe("coherent browser scenario", () => {
       generated: "",
       answer: "Approved application with sufficient context.",
       consent: false,
+      projects: [project],
     };
     expect(() => transition(s, input, time)).toThrow("Zatwierdź");
     expect(() => transition(submitted(), { ...input, consent: true }, time)).toThrow("już wysłana");
     expect(s.applications).toHaveLength(1);
+  });
+  it("requires a complete project card and stores it with the own and final answer", () => {
+    const s = as(initialState(), "candidate-anna");
+    const base = {
+      type: "submit" as const,
+      jobId: s.jobs[0].id,
+      notes: "",
+      generated: "",
+      answer: "Approved application with sufficient context.",
+      consent: true,
+    };
+    expect(() => transition(s, { ...base, projects: [] }, time)).toThrow("co najmniej jeden");
+    expect(() =>
+      transition(s, { ...base, projects: [{ ...project, verification: "krótko" }] }, time),
+    ).toThrow();
+    const app = submitted().applications.at(-1)!;
+    expect(app.projects).toEqual([project]);
+    expect(app.sourceNotes).toBe("Original notes");
+  });
+  it("loads saves created before the project card existed", () => {
+    const legacy = structuredClone(initialState()) as unknown as {
+      applications: Record<string, unknown>[];
+    };
+    for (const a of legacy.applications) delete a.projects;
+    const parsed = stateSchema.parse(legacy);
+    expect(parsed.applications[0].projects).toEqual([]);
   });
   it("preserves approved sources while profile and notes evolve", () => {
     const s = submitted();

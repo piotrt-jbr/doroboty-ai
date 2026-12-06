@@ -2,6 +2,8 @@ import { z } from "zod";
 import marketplace from "./data/marketplace.json" with { type: "json" };
 import people from "./data/people.json" with { type: "json" };
 import type { JobWithCompany } from "@/features/jobs/types";
+import { MAX_PROJECT_FIELD_LENGTH, projectEntrySchema, type ProjectEntry } from "./ai-schema";
+import { projectCardFor } from "./project-cards";
 
 const id = z
   .string()
@@ -113,8 +115,12 @@ const applicationSchema = z.object({
   candidateName: shortText,
   cv: text.min(20),
   answer: text.min(MIN_APPLICATION_ANSWER_LENGTH),
+  /** v2: candidate's own answer before the writing assistant (empty when not used). */
   sourceNotes: text,
+  /** v2: the writing assistant's last proposal. */
   generatedAnswer: text,
+  /** v2: project card filled in by the candidate (older saves have none). */
+  projects: z.array(projectEntrySchema).max(2).default([]),
   score: z.number().int().min(0).max(100),
   summary: text,
   stage: z.enum(stages),
@@ -123,12 +129,31 @@ const applicationSchema = z.object({
     .min(1)
     .max(30),
 });
+const draftField = z.string().max(MAX_PROJECT_FIELD_LENGTH);
+export const draftProjectSchema = z.object({
+  title: z.string().max(200),
+  period: z.string().max(100),
+  scope: draftField,
+  verification: draftField,
+  notMine: draftField,
+  portfolio: z.string().max(300),
+});
+export type DraftProject = z.infer<typeof draftProjectSchema>;
+export const emptyProject = (): DraftProject => ({
+  title: "",
+  period: "",
+  scope: "",
+  verification: "",
+  notMine: "",
+  portfolio: "",
+});
 const draftSchema = z.object({
   candidateId: id,
   jobId: id,
   notes: text,
   generated: text,
   answer: text,
+  projects: z.array(draftProjectSchema).max(2).default([]),
 });
 export const stateSchema = z
   .object({
@@ -201,7 +226,14 @@ export type Action =
   | { type: "select_person"; id: string | null }
   | { type: "profile"; value: z.infer<typeof profileSchema> }
   | { type: "toggle_saved"; jobId: string }
-  | { type: "draft"; jobId: string; notes: string; generated: string; answer: string }
+  | {
+      type: "draft";
+      jobId: string;
+      notes: string;
+      generated: string;
+      answer: string;
+      projects?: DraftProject[];
+    }
   | {
       type: "submit";
       jobId: string;
@@ -209,12 +241,38 @@ export type Action =
       generated: string;
       answer: string;
       consent: boolean;
+      projects?: DraftProject[];
     }
   | { type: "stage"; applicationId: string; stage: Stage; note: string }
   | { type: "withdraw"; applicationId: string }
   | { type: "publish"; job: z.infer<typeof jobSchema> }
   | { type: "company"; name: string; description: string };
 
+/** A project counts as started when any of its fields has text. */
+export function startedProjects(projects: DraftProject[] = []) {
+  return projects.filter((p) => Object.values(p).some((value) => value.trim()));
+}
+/** Throws a readable error when the started projects are incomplete. */
+export function completeProjects(projects: DraftProject[] = []): ProjectEntry[] {
+  const started = startedProjects(projects);
+  if (!started.length) throw new Error("Opisz co najmniej jeden projekt w karcie projektów.");
+  return started.map((p) => projectEntrySchema.parse(p));
+}
+function seededProjects(candidateId: string): ProjectEntry[] {
+  const card = projectCardFor(candidateId);
+  if (!card) return [];
+  return card.projects.map((project) => {
+    const field = (key: string) => project.fields.find((f) => f.key === key)?.text ?? "";
+    return {
+      title: project.title,
+      period: project.period,
+      scope: field("scope"),
+      verification: field("verification"),
+      notMine: field("notMine"),
+      portfolio: project.portfolio.label,
+    };
+  });
+}
 export function initialState(): State {
   const state = stateSchema.parse({
     version: 1,
@@ -237,8 +295,11 @@ export function initialState(): State {
     cv: bob.cv,
     answer:
       "Pracowałem nad automatyzacją obsługi zgłoszeń. Poprowadziłem badania z użytkownikami i wdrożenie, które skróciło czas odpowiedzi o 25%. Chętnie opowiem o decyzjach i ograniczeniach tego projektu.",
-    sourceNotes: "",
-    generatedAnswer: "",
+    sourceNotes:
+      "Pracowałem nad automatyzacją części obsługi zgłoszeń. Robiłem wywiady z konsultantami i pomagałem przy wdrożeniu. Czas odpowiedzi spadł o 25%.",
+    generatedAnswer:
+      "Pracowałem nad automatyzacją obsługi zgłoszeń. Poprowadziłem badania z użytkownikami i wdrożenie, które skróciło czas odpowiedzi o 25%. Chętnie opowiem o decyzjach i ograniczeniach tego projektu.",
+    projects: seededProjects(bob.id),
     score: bob.exampleScore,
     summary: bob.exampleSummary,
     stage: "submitted",
@@ -298,6 +359,7 @@ export function transition(
     if (!action.consent) fail("Zatwierdź treść i zgodę na przesłanie aplikacji.");
     if (s.applications.some((x) => x.candidateId === p.id && x.jobId === job.id))
       fail("Aplikacja na tę ofertę została już wysłana.");
+    const projects = completeProjects(action.projects);
     s.applications.push(
       applicationSchema.parse({
         id: newId,
@@ -310,6 +372,7 @@ export function transition(
         answer: action.answer,
         sourceNotes: action.notes,
         generatedAnswer: action.generated,
+        projects,
         score: p.exampleScore,
         summary: p.exampleSummary,
         stage: "submitted",

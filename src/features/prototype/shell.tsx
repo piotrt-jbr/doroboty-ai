@@ -25,6 +25,27 @@ const navigation = [
   { to: "/auth/sign-in?audience=employer&next=/app/oferty", label: "Dla firm" },
 ];
 
+/**
+ * "Dla firm" is the employer entry for visitors. A signed-in candidate sees it as a role
+ * switch ("Jako firma"); a signed-in employer is already there, so the link is hidden.
+ */
+function publicNavigation(
+  role?: "candidate" | "employer" | "operator",
+): { to: string; label: string; title?: string }[] {
+  if (role === "employer") return navigation.filter((item) => item.label !== "Dla firm");
+  if (!role) return navigation;
+  return navigation.map((item) =>
+    item.label === "Dla firm"
+      ? { ...item, label: "Jako firma", title: "Przełącz się na rolę pracodawcy (rekrutera)" }
+      : item,
+  );
+}
+
+/** Who the visitor is acting as; people switch roles often in the prototype. */
+export function roleLabel(role: "candidate" | "employer" | "operator") {
+  return role === "candidate" ? "Kandydat" : role === "employer" ? "Pracodawca" : "Operator";
+}
+
 export function Notice({ children }: { children: ReactNode }) {
   return (
     <div role="status" className="prototype-notice">
@@ -195,7 +216,15 @@ export function Shell() {
                     ? "Strefa pracodawcy"
                     : "Case study"}
               </span>
-              <Link to="/auth/sign-in">{person.name}</Link>
+              <Link
+                to="/auth/sign-in"
+                className="account-chip topbar-account"
+                data-role={person.role}
+                aria-label={`${person.name}, ${roleLabel(person.role)}. Zmień osobę`}
+              >
+                <span className="account-chip-name">{person.name}</span>
+                <span className="account-chip-role">{roleLabel(person.role)}</span>
+              </Link>
             </div>
             <main id="main" ref={main} tabIndex={-1} className="main-content outline-none">
               {content}
@@ -215,11 +244,12 @@ export function Shell() {
                 <span>DoRoboty.ai</span>
               </Link>
               <nav aria-label="Główna nawigacja" className="flex items-center gap-2 sm:gap-5">
-                {navigation.map((item) => (
+                {publicNavigation(person?.role).map((item) => (
                   <Link
                     key={item.to}
                     className="hidden text-sm font-medium text-muted-foreground transition-colors hover:text-foreground md:inline"
                     to={item.to}
+                    title={item.title}
                   >
                     {item.label}
                   </Link>
@@ -244,12 +274,18 @@ export function Shell() {
                     )}
                     <Link
                       to="/app"
+                      aria-label={`Moje konto: ${person.name}, ${roleLabel(person.role)}`}
+                      data-role={person.role}
                       className={cn(
                         buttonVariants({ variant: "outline", size: "lg" }),
-                        "text-sm font-medium max-sm:min-h-10 max-sm:px-[var(--gui-space-xs)] max-sm:text-sm",
+                        "account-chip text-sm font-medium md:max-lg:px-[var(--gui-space-xs)] max-sm:min-h-10 max-sm:px-[var(--gui-space-xs)] max-sm:text-sm",
                       )}
                     >
-                      Moje konto
+                      <span className="account-chip-name">
+                        <span className="max-lg:hidden">{person.name}</span>
+                        <span className="md:hidden">{person.name.split(" ")[0]}</span>
+                      </span>
+                      <span className="account-chip-role">{roleLabel(person.role)}</span>
                     </Link>
                     <Link
                       className={cn(

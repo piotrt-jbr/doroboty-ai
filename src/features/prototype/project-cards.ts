@@ -3,7 +3,8 @@ import cards from "./data/project-cards.json" with { type: "json" };
 
 /**
  * Karta dwóch największych projektów kandydata (prototyp Case Forge).
- * Dane i oznaczenia konkret/ogólnik są przygotowaną symulacją — nie ocenia ich model AI.
+ * v2: karta seedowanego kandydata (Marek) i ręczne oznaczenia z v1. Oznaczenia służą tylko
+ * jako fallback, gdy funkcja AI jest niedostępna; zwykle ocenia je Claude (ai-client.ts).
  */
 const fieldSchema = z.object({
   key: z.enum(["scope", "verification", "notMine"]),

@@ -5,8 +5,7 @@ import { RecordSheet } from "@/components/record-sheet";
 import { CvAttachment } from "./cv-attachment";
 import { MatchScore } from "./match-score";
 import { stageLabels, type Application, type Stage } from "./model";
-import { ProjectCardView } from "./project-card";
-import { projectCardFor } from "./project-cards";
+import { CandidateWritingView, ProjectCardView } from "./project-card";
 
 type RecordEvent = { stage: Stage; at: string; note?: string };
 const dateFormat = new Intl.DateTimeFormat("pl-PL", {
@@ -26,7 +25,16 @@ export function ApplicationRecord({
 }: {
   application: Pick<
     Application,
-    "candidateId" | "candidateName" | "jobTitle" | "stage" | "answer" | "cv" | "score" | "summary"
+    | "candidateId"
+    | "candidateName"
+    | "jobTitle"
+    | "stage"
+    | "answer"
+    | "cv"
+    | "score"
+    | "summary"
+    | "sourceNotes"
+    | "projects"
   >;
   companyName: string;
   audience: "candidate" | "employer";
@@ -76,19 +84,25 @@ export function ApplicationRecord({
                   {
                     value: "projects",
                     label: "Projekty",
-                    content: <ProjectCardView card={projectCardFor(application.candidateId)} />,
+                    content: <ProjectCardView application={application} />,
                   },
                 ]),
-            {
-              value: "answer",
-              label: "Odpowiedź",
-              content: (
-                <>
-                  <h3>Przesłana aplikacja</h3>
-                  <p>{application.answer}</p>
-                </>
-              ),
-            },
+            candidate
+              ? {
+                  value: "answer",
+                  label: "Odpowiedź",
+                  content: (
+                    <>
+                      <h3>Przesłana aplikacja</h3>
+                      <p>{application.answer}</p>
+                    </>
+                  ),
+                }
+              : {
+                  value: "answer",
+                  label: "Odpowiedź",
+                  content: <CandidateWritingView application={application} />,
+                },
             {
               value: "cv",
               label: "CV",

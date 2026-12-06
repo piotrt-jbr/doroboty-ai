@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { Link, Navigate, useNavigate, useParams, useSearchParams } from "react-router";
-import { CheckCircle2, FileText } from "lucide-react";
+import { CheckCircle2, FileText, Sparkles } from "lucide-react";
 import { ConfettiBurst, type ConfettiOrigin } from "@/components/confetti-burst";
 import { BackLink } from "@/components/back-link";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -10,12 +10,21 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { JobCard } from "@/features/jobs/job-card";
 import { ApplicationOfferPreview } from "@/features/jobs/application-offer-preview";
 import { usePrototype } from "./store";
-import { currentPerson, publishedJobs, stageLabels, MIN_APPLICATION_ANSWER_LENGTH } from "./model";
-import { PageTitle, Empty, NotFound, Notice } from "./shell";
+import {
+  currentPerson,
+  emptyProject,
+  publishedJobs,
+  stageLabels,
+  startedProjects,
+  MIN_APPLICATION_ANSWER_LENGTH,
+  type DraftProject,
+} from "./model";
+import { assistAnswer } from "./ai-client";
+import { ProjectCardEditor, firstInvalidProjectField } from "./project-card-editor";
+import { PageTitle, Empty, NotFound, Notice, roleLabel } from "./shell";
 import { CvAttachment } from "./cv-attachment";
 import { MatchScore } from "./match-score";
 import { ConcreteFact } from "./project-card";
-import { projectCardFor } from "./project-cards";
 import { RecruitingApplication } from "./recruiting-application";
 import { CandidateApplication } from "./candidate-application";
 
@@ -38,33 +47,67 @@ export function PersonPicker() {
       ? state.people.filter((person) => person.role === audience)
       : state.people;
   const safeNext = next && /^\/(?!\/)/.test(next) && !next.startsWith("/auth") ? next : null;
+  const groups = [
+    {
+      key: "employer",
+      title: "Rekruterzy",
+      lead: "Strefa pracodawcy: oferty firmy, kandydaci, karta projektów z oceną AI.",
+      people: people.filter((person) => person.role === "employer"),
+    },
+    {
+      key: "others",
+      title: "Kandydaci i pozostali",
+      lead: "Kandydaci przeglądają oferty i aplikują. Prowadzący widzi opis case study.",
+      people: people.filter((person) => person.role !== "employer"),
+    },
+  ].filter((group) => group.people.length > 0);
+  function enter(person: (typeof people)[number]) {
+    run({ type: "select_person", id: person.id });
+    navigate(
+      person.role === "candidate"
+        ? (safeNext ?? "/app")
+        : person.role === "employer"
+          ? "/app/oferty"
+          : "/app/case",
+    );
+  }
   return (
     <section className="prototype-section max-w-4xl">
       <h1>Wybierz osobę</h1>
       <p className="mt-4 mb-8 text-muted-foreground">
         Wybierz profil, z którego chcesz korzystać w prototypie. Hasło nie jest potrzebne.
       </p>
-      <div className="grid gap-5 sm:grid-cols-2">
-        {people.map((person) => (
-          <article key={person.id} className="prototype-panel">
-            <h2 className="text-xl">{person.name}</h2>
-            <p className="my-4 text-muted-foreground">{person.headline}</p>
-            <Button
-              variant="outline"
-              onClick={() => {
-                run({ type: "select_person", id: person.id });
-                navigate(
-                  person.role === "candidate"
-                    ? (safeNext ?? "/app")
-                    : person.role === "employer"
-                      ? "/app/oferty"
-                      : "/app/case",
-                );
-              }}
-            >
-              Wejdź jako {person.name}
-            </Button>
-          </article>
+      <div className="person-groups">
+        {groups.map((group) => (
+          <section
+            key={group.key}
+            className="person-group"
+            data-group={group.key}
+            aria-labelledby={`person-group-${group.key}`}
+          >
+            <div className="person-group-head">
+              <h2 id={`person-group-${group.key}`}>{group.title}</h2>
+              <p>{group.lead}</p>
+            </div>
+            <div className="grid gap-5 sm:grid-cols-2">
+              {group.people.map((person) => (
+                <article
+                  key={person.id}
+                  className="prototype-panel person-card"
+                  data-role={person.role}
+                >
+                  <span className="account-chip" data-role={person.role}>
+                    <span className="account-chip-role">{roleLabel(person.role)}</span>
+                  </span>
+                  <h3 className="text-xl">{person.name}</h3>
+                  <p className="my-4 text-muted-foreground">{person.headline}</p>
+                  <Button variant="outline" onClick={() => enter(person)}>
+                    Wejdź jako {person.name}
+                  </Button>
+                </article>
+              ))}
+            </div>
+          </section>
         ))}
       </div>
     </section>
@@ -238,9 +281,17 @@ export function ApplyPage() {
   const navigate = useNavigate();
   const job = publishedJobs(state).find((x) => x.slug === slug);
   const draft = state.drafts.find((x) => x.jobId === job?.id && x.candidateId === person.id);
-  const notes = draft?.notes ?? "";
-  const generated = draft?.generated ?? "";
+  const [notes, setNotes] = useState(draft?.notes ?? "");
+  const [generated, setGenerated] = useState(draft?.generated ?? "");
   const [answer, setAnswer] = useState(draft?.answer ?? "");
+  const [projects, setProjects] = useState<DraftProject[]>(() => {
+    const saved = draft?.projects ?? [];
+    return [saved[0] ?? emptyProject(), saved[1] ?? emptyProject()];
+  });
+  const [proposal, setProposal] = useState("");
+  const [proposalEdit, setProposalEdit] = useState("");
+  const [assistState, setAssistState] = useState<"idle" | "busy" | "error">("idle");
+  const [assistError, setAssistError] = useState("");
   const [consent, setConsent] = useState(false);
   const [message, setMessage] = useState("");
   const [attempted, setAttempted] = useState(false);
@@ -271,10 +322,37 @@ export function ApplyPage() {
         </Link>
       </section>
     );
+  function updateProject(index: number, key: keyof DraftProject, value: string) {
+    setProjects((list) => list.map((p, i) => (i === index ? { ...p, [key]: value } : p)));
+    setConsent(false);
+  }
+  async function askAssistant() {
+    if (answerLength < MIN_APPLICATION_ANSWER_LENGTH) {
+      setAttempted(true);
+      answerInput.current?.focus();
+      return;
+    }
+    setAssistState("busy");
+    setAssistError("");
+    try {
+      const text = await assistAnswer(job!.title, answer, startedProjects(projects));
+      setProposal(text);
+      setProposalEdit(text);
+      setAssistState("idle");
+    } catch (error) {
+      setAssistError((error as Error).message);
+      setAssistState("error");
+    }
+  }
   function submit(e: FormEvent) {
     e.preventDefault();
     if (submittedOnce.current) return;
     setAttempted(true);
+    const invalidProject = firstInvalidProjectField(projects);
+    if (invalidProject) {
+      document.getElementById(invalidProject)?.focus();
+      return;
+    }
     if (answerLength < MIN_APPLICATION_ANSWER_LENGTH) {
       answerInput.current?.focus();
       return;
@@ -283,7 +361,7 @@ export function ApplyPage() {
       document.getElementById("application-consent")?.focus();
       return;
     }
-    if (run({ type: "submit", jobId: job!.id, notes, generated, answer, consent })) {
+    if (run({ type: "submit", jobId: job!.id, notes, generated, answer, consent, projects })) {
       submittedOnce.current = true;
       setSubmitted(true);
       if (!window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
@@ -324,6 +402,12 @@ export function ApplyPage() {
               contextLabel="CV z Twojego profilu"
             />
           </section>
+          <ProjectCardEditor
+            projects={projects}
+            onChange={updateProject}
+            attempted={attempted}
+            disabled={submitted}
+          />
           <section
             className="application-form-section application-answer"
             aria-label="Odpowiedź do aplikacji"
@@ -353,6 +437,76 @@ export function ApplyPage() {
                 ? `Odpowiedź jest za krótka. Wpisz co najmniej ${MIN_APPLICATION_ANSWER_LENGTH} znaków (obecnie: ${answerLength}).`
                 : `Minimum ${MIN_APPLICATION_ANSWER_LENGTH} znaków. Obecnie: ${answerLength}.`}
             </p>
+            <div className="assistant-box">
+              <Button
+                type="button"
+                variant="outline"
+                disabled={submitted || assistState === "busy"}
+                onClick={askAssistant}
+              >
+                <Sparkles aria-hidden="true" />
+                {assistState === "busy" ? "Asystent pisze…" : "Popraw z asystentem"}
+              </Button>
+              <p className="application-help">
+                Asystent pisania (Claude) przeredaguje Twoją odpowiedź. Pracodawca zobaczy też Twój
+                własny tekst.
+              </p>
+              {assistState === "error" && (
+                <p className="error-message" role="alert">
+                  Asystent jest teraz niedostępny ({assistError}). Możesz wysłać własny tekst.
+                </p>
+              )}
+              {proposal && (
+                <div className="assistant-proposal" aria-live="polite">
+                  <label htmlFor="assistant-proposal" className="project-evidence-label">
+                    Propozycja asystenta
+                  </label>
+                  <Textarea
+                    id="assistant-proposal"
+                    className="assistant-proposal-text"
+                    value={proposalEdit}
+                    maxLength={12000}
+                    aria-describedby="assistant-proposal-help"
+                    onChange={(e) => setProposalEdit(e.target.value)}
+                  />
+                  <p id="assistant-proposal-help" className="application-help">
+                    Możesz poprawić ten tekst ręcznie, zanim go użyjesz.
+                    {proposalEdit.trim() !== proposal.trim() && " Zmieniono ręcznie."}
+                  </p>
+                  <div className="application-actions">
+                    <Button
+                      type="button"
+                      disabled={proposalEdit.trim().length < MIN_APPLICATION_ANSWER_LENGTH}
+                      onClick={() => {
+                        if (!notes.trim()) setNotes(answer);
+                        setGenerated(proposal);
+                        setAnswer(proposalEdit.trim());
+                        setProposal("");
+                        setProposalEdit("");
+                        setConsent(false);
+                      }}
+                    >
+                      Użyj propozycji
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      onClick={() => {
+                        setProposal("");
+                        setProposalEdit("");
+                      }}
+                    >
+                      Zostaw mój tekst
+                    </Button>
+                  </div>
+                </div>
+              )}
+              {notes.trim() && (
+                <p className="application-help">
+                  Użyto asystenta. Twój tekst przed poprawką zostanie dołączony do aplikacji.
+                </p>
+              )}
+            </div>
           </section>
           <div className="application-form-section application-submit">
             <label className="application-consent">
@@ -389,7 +543,7 @@ export function ApplyPage() {
                 disabled={submitted}
                 variant="outline"
                 onClick={() => {
-                  if (run({ type: "draft", jobId: job.id, notes, generated, answer }))
+                  if (run({ type: "draft", jobId: job.id, notes, generated, answer, projects }))
                     setMessage("Szkic został zapisany.");
                 }}
               >
@@ -455,7 +609,7 @@ export function ApplicationsPage({ employer = false }: { employer?: boolean }) {
                   <p>{stageLabels[a.stage]}</p>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
-                  {employer && <ConcreteFact card={projectCardFor(a.candidateId)} />}
+                  {employer && <ConcreteFact application={a} />}
                   <MatchScore score={a.score} />
                 </div>
               </div>

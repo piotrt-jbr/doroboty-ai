@@ -15,11 +15,11 @@ Oznaczenia: **[F]** fakt ze źródeł case'u, **[Z]** moje założenie (nie mam 
 
 Zmieniam jedną rzecz: obecność karty projektów w widoku pracodawcy. Kandydat aplikuje tak samo w obu wariantach, a karta powstaje z jego CV i odpowiedzi w obu, ale pracodawca widzi ją tylko w B.
 
-| | A: obecna wersja | B: proponowana zmiana |
-|---|---|---|
-| Lista aplikacji | imię, etap, wynik dopasowania, streszczenie | to samo + znacznik „Konkrety X/6” |
-| Szczegóły kandydata | zakładki: Odpowiedź, CV | pierwsza zakładka „Projekty” (2 projekty × 3 pola, oznaczenia konkret/ogólnik, pytanie do ogólnika, link do portfolio), dalej Odpowiedź, CV |
-| Akcje pracodawcy | zaproś / odrzuć / kontynuuj | bez zmian |
+|                     | A: obecna wersja                            | B: proponowana zmiana                                                                                                                       |
+| ------------------- | ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| Lista aplikacji     | imię, etap, wynik dopasowania, streszczenie | to samo + znacznik „Konkrety X/6”                                                                                                           |
+| Szczegóły kandydata | zakładki: Odpowiedź, CV                     | pierwsza zakładka „Projekty” (2 projekty × 3 pola, oznaczenia konkret/ogólnik, pytanie do ogólnika, link do portfolio), dalej Odpowiedź, CV |
+| Akcje pracodawcy    | zaproś / odrzuć / kontynuuj                 | bez zmian                                                                                                                                   |
 
 Znacznik na liście i zakładka to dwa miejsca, w których widać tę samą zmianę (tę samą kartę). Nie testuję ich osobno, bo znacznik bez karty nie miałby treści.
 
@@ -56,7 +56,7 @@ Znacznik na liście i zakładka to dwa miejsca, w których widać tę samą zmia
    - **zmyślony fakt:** liczba, rola albo wynik, którego nie ma w materiałach kandydata. Dopuszczam do 2% pól;
    - **trafność oznaczenia konkret/ogólnik:** zgodność z oceną ludzi co najmniej 85%;
    - **krzywda kandydata:** konkret oznaczony jako ogólnik. Liczę osobno, bo obniża szanse kandydata.
-   Zadowolenie pracodawcy z karty nie jest tu miarą. Liczy się to, czy karta wiernie oddaje fakty.
+     Zadowolenie pracodawcy z karty nie jest tu miarą. Liczy się to, czy karta wiernie oddaje fakty.
 4. **Koszt:** koszt AI na aplikację ma zostać w budżecie przyjętym przed testem **[Z]**.
 
 ### Ile danych potrzeba [Z]
@@ -68,12 +68,14 @@ Przyjmuję bazowy odsetek trafnych rozmów 10% i najmniejszą poprawę, dla któ
 Decyzję podejmuję raz, po zebraniu zaplanowanej próby i domknięciu 21-dniowego okna. Nie zaglądam w wynik wcześniej, żeby zatrzymać test przy chwilowej przewadze B. Wcześniej przerywam tylko przy poważnym problemie z metryką ochronną, np. zmyślonych faktach powyżej 5%.
 
 **Uznamy, że B pomogło, jeśli** odsetek trafnych rozmów w B będzie wyższy niż w A, a dolna granica 95% przedziału ufności różnicy będzie powyżej zera (spodziewam się ok. +3 pp), przy czym:
+
 - pusty „kontynuuj” nie wzrośnie o więcej niż 2 pp,
 - mediana czasu decyzji nie wydłuży się o więcej niż 1 dzień,
 - zmyślone fakty będą na poziomie najwyżej 2% pól, a zgodność oznaczeń wyniesie co najmniej 85%,
 - a podział nie będzie miał SRM.
 
 **Zostaję przy A, jeśli:**
+
 - przedział ufności wyklucza poprawę o 1 pp lub więcej (górna granica poniżej +1 pp), czyli karta nie daje wartego wdrożenia efektu, **albo**
 - B poprawia metrykę główną, ale łamie którąkolwiek metrykę ochronną. Na przykład więcej „kontynuuj”, ale też więcej pustych kontynuacji oznacza wzrost na pokaz. Podobnie karta ze zmyślonymi faktami szkodzi kandydatom.
 

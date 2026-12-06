@@ -1042,3 +1042,89 @@ code {
     padding: var(--gui-space-m);
   }
 }
+
+/* Who is acting: name and role, shown in the public header and the workspace top bar. */
+.account-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  white-space: nowrap;
+}
+.account-chip-role {
+  border-radius: 6px;
+  padding: 1px 7px;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 18px;
+  background: #ffe0f7;
+  color: #181818;
+}
+.account-chip[data-role="employer"] .account-chip-role,
+.account-chip[data-role="operator"] .account-chip-role {
+  background: #181818;
+  color: #fff;
+}
+.topbar-account {
+  color: var(--foreground);
+}
+@media (max-width: 379px) {
+  header .account-chip .account-chip-name {
+    display: none;
+  }
+}
+
+/* Person picker: recruiters first, everyone else below, clearly separated. */
+.person-groups {
+  display: grid;
+  gap: 32px;
+}
+.person-group {
+  display: grid;
+  gap: 16px;
+  padding: 20px;
+  border-radius: 16px;
+}
+.person-group[data-group="employer"] {
+  border: 2px solid #181818;
+  background: #fff;
+}
+.person-group[data-group="others"] {
+  border: 2px dashed var(--gui-text, #181818);
+  background: #fff7fc;
+}
+.person-group + .person-group {
+  position: relative;
+}
+.person-group-head h2 {
+  font-size: 28px;
+}
+.person-group-head p {
+  margin-top: 4px;
+  color: var(--muted-foreground);
+}
+.person-card {
+  display: grid;
+  justify-items: start;
+  align-content: start;
+}
+.person-card h3 {
+  margin-top: 10px;
+}
+.person-group > .grid,
+.person-card {
+  min-width: 0;
+}
+.person-card [data-slot="button"] {
+  max-width: 100%;
+  height: auto;
+  white-space: normal;
+  text-align: left;
+}
+@media (max-width: 600px) {
+  .person-group {
+    padding: 14px 10px;
+  }
+  .person-group-head h2 {
+    font-size: 24px;
+  }
+}

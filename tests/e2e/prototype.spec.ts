@@ -3,9 +3,31 @@ import AxeBuilder from "@axe-core/playwright";
 import { initialState } from "../../src/features/prototype/model";
 import { STORAGE_KEY } from "../../src/features/prototype/storage";
 import { readFile } from "node:fs/promises";
+// v2: the AI functions do not run under vite preview; tests use the labelled fallback
+// unless a test mocks the function response itself.
+test.beforeEach(async ({ page }) => {
+  await page.route("**/api/**", (route) =>
+    route.fulfill({ status: 503, json: { error: "ai_unavailable" } }),
+  );
+});
 async function choose(page: Page, name: string) {
   await page.goto("/#/auth/sign-in");
   await page.getByRole("button", { name: `Wejdź jako ${name}`, exact: true }).click();
+}
+async function fillProject(page: Page) {
+  await page.getByLabel("Nazwa projektu").first().fill("Automatyzacja obsługi zgłoszeń");
+  await page
+    .getByLabel("Twój własny zakres")
+    .first()
+    .fill("Zaprojektowałam 12 kategorii zgłoszeń i reguły przekazania.");
+  await page
+    .getByLabel("Jak sprawdził(a)ś, że działa")
+    .first()
+    .fill("Porównałam 4 tygodnie przed i po: czas odpowiedzi spadł o 25%.");
+  await page
+    .getByLabel("Czego nie robił(a)ś sam(a)")
+    .first()
+    .fill("Integrację z systemem zgłoszeń zrobił zespół IT.");
 }
 async function application(page: Page) {
   await choose(page, "Anna Kowalska");
@@ -15,6 +37,7 @@ async function application(page: Page) {
     .fill(
       "Zaprojektowałam proces automatyzacji i przeprowadziłam badania użytkowników. Wynik: krótszy czas obsługi zgłoszeń o 30%.",
     );
+  await fillProject(page);
   await page.getByRole("checkbox").check();
   await page.getByRole("button", { name: "Wyślij aplikację", exact: true }).click();
 }
@@ -26,6 +49,7 @@ for (const [name, filename] of [
   test(`${name} has the same local PDF in profile, application and employer detail`, async ({
     page,
   }) => {
+    test.setTimeout(60_000); // v2: longer form (project card) in this end-to-end journey
     const external: string[] = [];
     page.on("request", (request) => {
       if (!request.url().startsWith("http://127.0.0.1:3106")) external.push(request.url());
@@ -65,6 +89,7 @@ for (const [name, filename] of [
     await page
       .getByLabel("Dlaczego pasujesz do tej roli?")
       .fill("Mam doświadczenie w rozwoju produktów i automatyzacji obsługi zgłoszeń.");
+    await fillProject(page);
     await page.getByRole("checkbox").check();
     await page.getByRole("button", { name: "Wyślij aplikację", exact: true }).click();
     await page.getByRole("link", { name: "AI Operations Specialist", exact: true }).click();
@@ -85,6 +110,7 @@ for (const [name, filename] of [
 test("published job → saved offer/draft → submitted application → employer decision survives reload", async ({
   page,
 }) => {
+  test.setTimeout(60_000); // v2: longer form (project card) in this end-to-end journey
   const external: string[] = [];
   const errors: string[] = [];
   page.on("request", (r) => {
@@ -131,6 +157,7 @@ test("published job → saved offer/draft → submitted application → employer
   ).toMatchObject({ notes: "", generated: "", answer: draftAnswer });
   await page.reload();
   await expect(answer).toHaveValue(draftAnswer);
+  await fillProject(page);
   await page.getByRole("checkbox").check();
   await page.getByRole("button", { name: "Wyślij aplikację", exact: true }).click();
   await expect(page.getByText("Aplikacja została wysłana.", { exact: false })).toBeVisible();
@@ -322,6 +349,7 @@ test("application submission explains short answers and missing approval without
   const answer = page.getByLabel("Dlaczego pasujesz do tej roli?");
   const send = page.getByRole("button", { name: "Wyślij aplikację", exact: true });
   await answer.fill("krótka odpowiedź");
+  await fillProject(page);
   await page.getByRole("checkbox").check();
   await expect(send).toBeEnabled();
   await send.click();
@@ -355,6 +383,7 @@ for (const width of [1440, 375]) {
       notes: "Dawne notatki źródłowe kandydata",
       generated: "Dawna propozycja AI, która nie jest zatwierdzoną odpowiedzią",
       answer: "Zapisana wcześniej odpowiedź kandydata do dalszej edycji.",
+      projects: [],
     };
     legacy.drafts.push(draft);
     await choose(page, "Anna Kowalska");
@@ -370,7 +399,8 @@ for (const width of [1440, 375]) {
     const form = page.locator("main form");
     const answer = page.getByLabel("Dlaczego pasujesz do tej roli?");
     await expect(answer).toHaveValue(draft.answer);
-    await expect(form.getByRole("textbox")).toHaveCount(1);
+    // v2: 2 projects x 6 card fields + the answer.
+    await expect(form.getByRole("textbox")).toHaveCount(13);
     await expect(page.getByLabel("Twoje notatki do aplikacji (opcjonalnie)")).toHaveCount(0);
     await expect(page.getByRole("button", { name: "Przygotuj propozycję z AI" })).toHaveCount(0);
     await expect(page.getByRole("button", { name: "Użyj propozycji" })).toHaveCount(0);
@@ -390,13 +420,17 @@ for (const width of [1440, 375]) {
     ).toBe(true);
     await answer.focus();
     await page.keyboard.press("Tab");
+    await expect(page.getByRole("button", { name: "Popraw z asystentem" })).toBeFocused();
+    await page.keyboard.press("Tab");
     await expect(page.getByRole("checkbox")).toBeFocused();
     await page.keyboard.press("Tab");
     await expect(page.getByRole("button", { name: "Wyślij aplikację", exact: true })).toBeFocused();
     await page.keyboard.press("Tab");
     await expect(page.getByRole("button", { name: "Zapisz szkic", exact: true })).toBeFocused();
+    await fillProject(page);
     const editedAnswer = "Moja poprawiona odpowiedź opisuje doświadczenie potrzebne w tej roli.";
     await answer.fill(editedAnswer);
+    await page.keyboard.press("Tab");
     await page.keyboard.press("Tab");
     await page.keyboard.press("Tab");
     await page.keyboard.press("Tab");
@@ -407,7 +441,7 @@ for (const width of [1440, 375]) {
         (key) => JSON.parse(localStorage.getItem(key)!).drafts.at(-1),
         STORAGE_KEY,
       ),
-    ).toEqual({ ...draft, answer: editedAnswer });
+    ).toMatchObject({ ...draft, projects: expect.any(Array), answer: editedAnswer });
     await page.reload();
     await expect(answer).toHaveValue(editedAnswer);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
@@ -418,6 +452,7 @@ for (const width of [1440, 375]) {
       fullPage: true,
     });
     await answer.focus();
+    await page.keyboard.press("Tab");
     await page.keyboard.press("Tab");
     await page.keyboard.press("Space");
     await page.keyboard.press("Tab");
@@ -498,7 +533,8 @@ test("Poster People offer keeps desktop conditions/actions and places them befor
   expect((await facts.boundingBox())!.y).toBeLessThan((await description.boundingBox())!.y);
   await page.screenshot({ path: "artifacts/original-job-layout-mobile.png", fullPage: true });
   await page.setViewportSize({ width: 1440, height: 1000 });
-  await nav.getByRole("link", { name: "Dla firm", exact: true }).click();
+  await expect(nav.getByRole("link", { name: "Dla firm", exact: true })).toHaveCount(0);
+  await nav.getByRole("link", { name: "Jako firma", exact: true }).click();
   await expect(
     page.getByRole("heading", { name: "Karolina Wiśniewska", exact: true }),
   ).toBeVisible();
@@ -726,7 +762,7 @@ test("process sheet keeps notes across keyboard tabs and saves stage history wit
   await answer.click();
   await expect(answer).toBeFocused();
   await expect(page.getByRole("tabpanel", { name: "Odpowiedź", exact: true })).toContainText(
-    "Przesłana aplikacja",
+    "Co napisał kandydat",
   );
   await expect(note).toHaveValue(text);
   await expect(preview).toHaveCount(0);
@@ -851,6 +887,7 @@ for (const reducedMotion of ["no-preference", "reduce"] as const) {
     await page.emulateMedia({ reducedMotion });
     await choose(page, "Anna Kowalska");
     await page.goto("/#/aplikuj/ai-product-manager");
+    await fillProject(page);
     const answer = page.getByLabel("Dlaczego pasujesz do tej roli?");
     await answer.fill("krótko");
     await page.getByRole("button", { name: "Wyślij aplikację", exact: true }).click();
@@ -1000,4 +1037,247 @@ test("candidate snapshot supports custom CV and long content at desktop and mobi
   await expect(page.getByRole("tabpanel", { name: "Odpowiedź", exact: true })).toContainText(
     record.answer,
   );
+});
+
+test("v2: AI evaluates the card the candidate wrote and re-evaluates a different input", async ({
+  page,
+}) => {
+  const evaluated: string[] = [];
+  const assistBodies: { projects: { title: string; scope: string }[] }[] = [];
+  await page.route("**/api/asystent-pisania", (route) => {
+    assistBodies.push(route.request().postDataJSON());
+    return route.fulfill({
+      json: {
+        answer: "Wdrażałam asystenta odpowiedzi dla działu reklamacji i odpowiadałam za wyniki.",
+        model: "claude-opus-5-5",
+      },
+    });
+  });
+  await page.route("**/api/ocen-karte", async (route) => {
+    const body = route.request().postDataJSON();
+    const project = body.projects[0];
+    evaluated.push(project.verification);
+    const kind = (text: string) => (/zadowolon/.test(text) ? "vague" : "concrete");
+    await route.fulfill({
+      json: {
+        model: "claude-opus-5-5",
+        summary: "Dopytaj o sposób pomiaru.",
+        fields: ["scope", "verification", "notMine"].map((key) => ({
+          project: 1,
+          key,
+          kind: kind(project[key]),
+          reason: "Uzasadnienie testowe.",
+          ask: kind(project[key]) === "vague" ? "jak to zmierzyliście?" : "",
+        })),
+        scopeChanges: body.ownAnswer
+          ? [{ own: "pomagałam", final: "Wdrażałam", comment: "Zawyżona rola." }]
+          : [],
+      },
+    });
+  });
+  await choose(page, "Anna Kowalska");
+  await page.goto("/#/aplikuj/ai-product-manager");
+  await expect(
+    page.getByRole("link", { name: "Moje konto: Anna Kowalska, Kandydat", exact: true }),
+  ).toBeVisible();
+  await fillProject(page);
+  await page
+    .getByLabel("Jak sprawdził(a)ś, że działa")
+    .first()
+    .fill("Zespół był bardzo zadowolony z wdrożenia.");
+  await page
+    .getByLabel("Dlaczego pasujesz do tej roli?")
+    .fill("Przy wdrożeniu asystenta pomagałam zespołowi reklamacji w testach.");
+  await page.getByRole("button", { name: "Popraw z asystentem" }).click();
+  // The assistant gets the project card typed so far, to keep the answer consistent with it.
+  expect(assistBodies.at(-1)!.projects).toHaveLength(1);
+  expect(assistBodies.at(-1)!.projects[0]).toMatchObject({
+    title: "Automatyzacja obsługi zgłoszeń",
+    scope: "Zaprojektowałam 12 kategorii zgłoszeń i reguły przekazania.",
+  });
+  // The candidate can correct the assistant's proposal by hand before using it.
+  const proposal = page.getByLabel("Propozycja asystenta");
+  await expect(proposal).toHaveValue(/^Wdrażałam asystenta/);
+  const edited =
+    "Pomagałam przy wdrożeniu asystenta dla działu reklamacji i prowadziłam testy odpowiedzi.";
+  await proposal.fill(edited);
+  await expect(page.getByText("Zmieniono ręcznie.", { exact: false })).toBeVisible();
+  await page.getByRole("button", { name: "Użyj propozycji" }).click();
+  await expect(proposal).toHaveCount(0);
+  await expect(page.getByLabel("Dlaczego pasujesz do tej roli?")).toHaveValue(edited);
+  await page.getByRole("checkbox").check();
+  await page.getByRole("button", { name: "Wyślij aplikację", exact: true }).click();
+  await expect(page.getByText("Aplikacja została wysłana.", { exact: false })).toBeVisible();
+  const stored = await page.evaluate((key) => JSON.parse(localStorage.getItem(key)!), STORAGE_KEY);
+  const app = stored.applications.at(-1);
+  expect(app.sourceNotes).toBe(
+    "Przy wdrożeniu asystenta pomagałam zespołowi reklamacji w testach.",
+  );
+  expect(app.answer).toBe(edited);
+  expect(app.generatedAnswer).toMatch(/^Wdrażałam asystenta/);
+  expect(app.projects[0].verification).toBe("Zespół był bardzo zadowolony z wdrożenia.");
+
+  await choose(page, "Karolina Wiśniewska");
+  await page.goto(`/#/app/kandydaci/${app.id}`);
+  await expect(
+    page.getByRole("link", { name: "Karolina Wiśniewska, Pracodawca. Zmień osobę", exact: true }),
+  ).toBeVisible();
+  const projects = page.getByRole("tabpanel", { name: "Projekty", exact: true });
+  await expect(projects).toContainText("Ocenił Claude");
+  await expect(projects).toContainText("ogólnik");
+  await expect(projects).toContainText("Zapytaj na rozmowie: jak to zmierzyliście?");
+  await expect(projects).toContainText("2 z 3 odpowiedzi to konkrety.");
+  await page.getByRole("tab", { name: "Odpowiedź", exact: true }).click();
+  const writing = page.getByRole("tabpanel", { name: "Odpowiedź", exact: true });
+  await expect(writing).toContainText("Co napisał kandydat");
+  await expect(writing.locator("mark", { hasText: "pomagałam" })).toBeVisible();
+  await expect(writing).toContainText("Zawyżona rola.");
+
+  // The candidate's text changes: the recruiter gets a new evaluation, not the cached one.
+  await page.evaluate((key) => {
+    const state = JSON.parse(localStorage.getItem(key)!);
+    state.applications.at(-1).projects[0].verification =
+      "Czas odpowiedzi spadł o 25% na 300 zgłoszeniach.";
+    localStorage.setItem(key, JSON.stringify(state));
+  }, STORAGE_KEY);
+  await page.reload();
+  await expect(projects).toContainText("3 z 3 odpowiedzi to konkrety.");
+  await expect(projects).not.toContainText("Zapytaj na rozmowie");
+  expect(evaluated).toEqual([
+    "Zespół był bardzo zadowolony z wdrożenia.",
+    "Czas odpowiedzi spadł o 25% na 300 zgłoszeniach.",
+  ]);
+});
+
+test("v2: without the AI function the card shows a labelled fallback", async ({ page }) => {
+  await choose(page, "Karolina Wiśniewska");
+  await page.goto("/#/app/kandydaci/application-example");
+  const projects = page.getByRole("tabpanel", { name: "Projekty", exact: true });
+  await expect(projects).toContainText("AI niedostępne (brak klucza API na serwerze)");
+  await expect(projects).toContainText("Pokazuję oznaczenia przygotowane ręcznie.");
+  await expect(projects).toContainText("5 z 6 odpowiedzi to konkrety.");
+});
+
+test("v2: person picker shows recruiters first, separated from candidates and others", async ({
+  page,
+}) => {
+  await page.goto("/#/auth/sign-in");
+  const recruiters = page.getByRole("region", { name: "Rekruterzy", exact: true });
+  const others = page.getByRole("region", { name: "Kandydaci i pozostali", exact: true });
+  await expect(recruiters.getByRole("heading", { level: 3 })).toHaveText([
+    "Karolina Wiśniewska",
+    "Tomasz Zieliński",
+  ]);
+  await expect(others.getByRole("heading", { level: 3 })).toHaveText([
+    "Anna Kowalska",
+    "Marek Nowak",
+    "Prowadzący",
+  ]);
+  await expect(recruiters).toContainText("Pracodawca");
+  await expect(others).toContainText("Kandydat");
+  expect((await recruiters.boundingBox())!.y).toBeLessThan((await others.boundingBox())!.y);
+  await page.goto("/#/auth/sign-in?audience=employer");
+  await expect(recruiters).toBeVisible();
+  await expect(others).toHaveCount(0);
+});
+
+test("v2: the employer entry link adapts to who is signed in", async ({ page }) => {
+  await page.goto("/#/oferty");
+  const nav = page.getByRole("navigation", { name: "Główna nawigacja" });
+  await expect(nav.getByRole("link", { name: "Dla firm", exact: true })).toBeVisible();
+  await choose(page, "Anna Kowalska");
+  await page.goto("/#/oferty");
+  await expect(nav.getByRole("link", { name: "Jako firma", exact: true })).toBeVisible();
+  await expect(nav.getByRole("link", { name: "Dla firm", exact: true })).toHaveCount(0);
+  await choose(page, "Karolina Wiśniewska");
+  await page.goto("/#/oferty");
+  await expect(
+    nav.getByRole("link", { name: "Moje konto: Karolina Wiśniewska, Pracodawca" }),
+  ).toBeVisible();
+  await expect(nav.getByRole("link", { name: /Dla firm|Jako firma/ })).toHaveCount(0);
+});
+
+test("v2: hidden start links take reviewers to the AI card or the application form", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await expect(page.getByRole("button", { name: "Zobacz jako rekruter" })).toHaveCount(0);
+  await page.goto("/#/start/rekruter");
+  await expect(page).toHaveURL(/#\/app\/kandydaci\/application-example$/);
+  await expect(page.getByRole("heading", { name: "Marek Nowak", exact: true })).toBeVisible();
+  await expect(page.getByRole("tabpanel", { name: "Projekty", exact: true })).toBeVisible();
+  await page.goto("/#/start/kandydat");
+  await expect(page).toHaveURL(/#\/aplikuj\/ai-operations-specialist$/);
+  await expect(
+    page.getByRole("link", { name: "Moje konto: Anna Kowalska, Kandydat", exact: true }),
+  ).toBeVisible();
+  await page.goto("/#/start/cokolwiek");
+  await expect(page).toHaveURL(/#\/$/);
+});
+
+test("v2: recruiter agrees or disagrees with AI labels and downloads the results", async ({
+  page,
+}) => {
+  let flipped = false;
+  await page.route("**/api/ocen-karte", async (route) => {
+    const body = route.request().postDataJSON();
+    await route.fulfill({
+      json: {
+        model: "claude-opus-5-5",
+        summary: "",
+        scopeChanges: [],
+        fields: body.projects.flatMap((_: unknown, i: number) =>
+          ["scope", "verification", "notMine"].map((key) => ({
+            project: i + 1,
+            key,
+            kind: key === "verification" && !flipped ? "vague" : "concrete",
+            reason: "Uzasadnienie testowe.",
+            ask: key === "verification" ? "jak to zmierzyliście?" : "",
+          })),
+        ),
+      },
+    });
+  });
+  await choose(page, "Karolina Wiśniewska");
+  await page.goto("/#/app/kandydaci/application-example");
+  const projects = page.getByRole("tabpanel", { name: "Projekty", exact: true });
+  await expect(projects).toContainText("Ocenił Claude");
+  const scope = projects.getByRole("group", { name: "Twoja ocena pola: Własny zakres" }).first();
+  await scope.getByRole("button", { name: "Tak, zgadzam się" }).click();
+  await expect(scope.getByRole("button", { name: "Tak, zgadzam się" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  const verification = projects
+    .getByRole("group", { name: "Twoja ocena pola: Jak sprawdził(a), że działa" })
+    .first();
+  await verification.getByRole("button", { name: "Nie, to konkret" }).click();
+  await expect(verification).toContainText("Inna ocena niż AI");
+  await expect(projects).toContainText(
+    "Wszyscy oceniani kandydaci (1 osoba: MN): 1 z 2 pól zgodnych z AI (50%)",
+  );
+  await page.reload();
+  await expect(projects).toContainText(
+    "Wszyscy oceniani kandydaci (1 osoba: MN): 1 z 2 pól zgodnych z AI (50%)",
+  );
+  const download = page.waitForEvent("download");
+  await projects.getByRole("button", { name: "Pobierz wyniki (CSV)" }).click();
+  const file = await download;
+  expect(file.suggestedFilename()).toMatch(/^zgodnosc-ai-\d{4}-\d{2}-\d{2}\.csv$/);
+  const csv = (await (await file.createReadStream()).toArray()).join("");
+  expect(csv).toContain("kandydat;oferta;projekt;tytul_projektu;pole;tekst_kandydata");
+  expect(csv).toContain("Marek Nowak;AI Product Manager;1;");
+  expect(csv).toContain(";ogólnik;konkret;nie;claude-opus-5-5;");
+  expect(csv).toContain(";konkret;konkret;tak;claude-opus-5-5;");
+  // Clicking the chosen answer again withdraws it.
+  await scope.getByRole("button", { name: "Tak, zgadzam się" }).click();
+  await expect(projects).toContainText("(1 osoba: MN): 0 z 1 pól zgodnych z AI (0%)");
+  await expect(projects).toContainText("Szczegóły (kandydat, oferta, pole");
+  // A new AI label on re-evaluation drops the verdict on the old one.
+  flipped = true;
+  await projects.getByRole("button", { name: "Oceń ponownie" }).click();
+  await expect(verification.getByRole("button", { name: "Tak, zgadzam się" })).toBeVisible();
+  await expect(verification.getByRole("button", { name: "Nie, to ogólnik" })).toBeVisible();
+  await expect(verification).not.toContainText("Inna ocena niż AI");
+  await expect(projects.locator(".agreement-summary")).not.toContainText("pól zgodnych");
 });

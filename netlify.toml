@@ -1,7 +1,12 @@
-# Netlify deployment for the static Vite build (hash routing, no server, no secrets).
+# Netlify deployment: static Vite build (hash routing) plus, in the v2 certification branch,
+# two AI functions in netlify/functions (ANTHROPIC_API_KEY set in Netlify environment variables).
 [build]
   command = "npm run build"
   publish = "dist"
+
+[functions]
+  directory = "netlify/functions"
+  node_bundler = "esbuild"
 
 [build.environment]
   NODE_VERSION = "24"
